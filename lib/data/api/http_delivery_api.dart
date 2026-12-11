@@ -117,7 +117,7 @@ class HttpDeliveryApi implements DeliveryApi {
     final result = AuthResult.fromJson(body['data'] as Map<String, dynamic>);
     if (!result.user.canUseMobileApp) {
       throw const ApiException(
-        'Only REPRESENTATIVE or SUB_LOGISTICS_OFFICER users can use this app',
+        'Only REPRESENTATIVE, ADMIN or SUB_LOGISTICS_OFFICER users can use this app',
         statusCode: 403,
       );
     }

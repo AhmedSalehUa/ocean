@@ -1,12 +1,14 @@
-/// Mobile-app user roles. Only these two may use the app; any other role
-/// (e.g. ADMIN) is rejected at sign-in.
-enum UserRole { representative, subLogisticsOfficer, other }
+/// Mobile-app user roles. REPRESENTATIVE, SUB_LOGISTICS_OFFICER and ADMIN may
+/// use the app (ADMIN gets the representative experience); any other role is
+/// rejected at sign-in.
+enum UserRole { representative, subLogisticsOfficer, admin, other }
 
 extension UserRoleX on UserRole {
   static UserRole parse(String? value) {
     return switch (value?.toUpperCase()) {
       'REPRESENTATIVE' => UserRole.representative,
       'SUB_LOGISTICS_OFFICER' => UserRole.subLogisticsOfficer,
+      'ADMIN' || 'SUPER_ADMIN' => UserRole.admin,
       _ => UserRole.other,
     };
   }
@@ -37,10 +39,14 @@ class User {
   }
 
   UserRole get roleKind => UserRoleX.parse(role);
-  bool get isRepresentative => roleKind == UserRole.representative;
+  bool get isAdmin => roleKind == UserRole.admin;
+
+  /// Admins use the app exactly like a representative.
+  bool get isRepresentative =>
+      roleKind == UserRole.representative || isAdmin;
   bool get isSubLogisticsOfficer => roleKind == UserRole.subLogisticsOfficer;
 
-  /// True for any role the mobile app supports (primary rep or assistant).
+  /// True for any role the mobile app supports (rep, admin or assistant).
   bool get canUseMobileApp => isRepresentative || isSubLogisticsOfficer;
 
   factory User.fromJson(Map<String, dynamic> json) => User(

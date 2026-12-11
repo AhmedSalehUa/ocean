@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/theme/colors.dart';
 import '../../core/theme/typography.dart';
@@ -24,6 +26,38 @@ class _LoginScreenState extends State<LoginScreen> {
   final _password = TextEditingController(text: '');
   bool _obscure = true;
 
+  static const _kSavedUsername = 'login.saved_username';
+  static const _kSavedPassword = 'login.saved_password';
+  static const _secure = FlutterSecureStorage();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSavedCredentials();
+  }
+
+  /// Pre-fills the inputs with the credentials from the last successful login.
+  Future<void> _loadSavedCredentials() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final user = prefs.getString(_kSavedUsername);
+      final pass = await _secure.read(key: _kSavedPassword);
+      if (!mounted) return;
+      if (user != null && _username.text.isEmpty) _username.text = user;
+      if (pass != null && _password.text.isEmpty) _password.text = pass;
+    } catch (_) {
+      // Storage unavailable — the user can still type credentials.
+    }
+  }
+
+  Future<void> _saveCredentials(String username, String password) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_kSavedUsername, username);
+      await _secure.write(key: _kSavedPassword, value: password);
+    } catch (_) {}
+  }
+
   @override
   void dispose() {
     _username.dispose();
@@ -32,12 +66,16 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _submit() async {
+    final username = _username.text.trim();
+    final password = _password.text;
     final ok = await context.read<AuthProvider>().signIn(
-          username: _username.text.trim(),
-          password: _password.text,
+          username: username,
+          password: password,
         );
     if (!mounted) return;
     if (ok) {
+      await _saveCredentials(username, password);
+      if (!mounted) return;
       // Both roles use the same home/UI.
       context.go(Routes.dashboard);
     } else {

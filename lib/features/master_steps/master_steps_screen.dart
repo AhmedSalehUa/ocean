@@ -12,6 +12,7 @@ import '../../core/utils/app_log.dart';
 import '../../core/widgets/app_button.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/app_chip.dart';
+import '../../core/widgets/capture_source_sheet.dart';
 import '../../core/widgets/eyebrow.dart';
 import '../../core/widgets/progress_bar.dart';
 import '../../core/widgets/top_bar.dart';
@@ -166,7 +167,12 @@ class _MasterStepsScreenState extends State<MasterStepsScreen> {
     }
     final steps = listSteps.isNotEmpty ? listSteps : (_fallbackSteps ?? const <MasterStep>[]);
     final applicable = steps.where((s) => s.status.isApplicable).toList();
-    final allStepsDone = applicable.isNotEmpty && applicable.every((s) => s.status.isCompleted);
+    // The order can be finished once every REQUIRED step is complete;
+    // optional steps never block it. (If no step is marked required, fall
+    // back to requiring all applicable steps.)
+    final required = applicable.where((s) => s.isRequired).toList();
+    final mustBeDone = required.isNotEmpty ? required : applicable;
+    final allStepsDone = mustBeDone.isNotEmpty && mustBeDone.every((s) => s.status.isCompleted);
 
     // The steps page can be reached by push (from the dashboard) or by `go`
     // (returning here after completing a step, which replaces the stack).
@@ -222,8 +228,8 @@ class _MasterStepsScreenState extends State<MasterStepsScreen> {
                 ),
                 const SizedBox(height: 12),
               ],
-              // Once every step is done, the order can be finalized here —
-              // available to the assistant too when they hold the last step.
+              // Once every required step is done, the order can be finalized
+              // here (optional steps don't block) — for the assistant too.
               if (allStepsDone) ...[
                 const SizedBox(height: 8),
                 AppButton(
@@ -299,9 +305,9 @@ class _MasterStepsScreenState extends State<MasterStepsScreen> {
     }
   }
 
-  /// Direct-to-camera LPO capture: snap one or more photos (combined into a
-  /// single PDF when more than one), attach GPS, and post it to the
-  /// master-scoped lpo-steps endpoint.
+  /// LPO capture: take (primary) or pick from the gallery one or more photos
+  /// (combined into a single PDF when more than one), attach GPS, and post it
+  /// to the master-scoped lpo-steps endpoint.
   Future<void> _captureLpo(BuildContext context, MasterStep step) async {
     final t = AppL10n.of(context);
     final repo = context.read<DeliveryRepository>();
@@ -310,10 +316,15 @@ class _MasterStepsScreenState extends State<MasterStepsScreen> {
     final masters = context.read<MasterPosProvider>();
     final messenger = ScaffoldMessenger.of(context);
 
-    // Capture loop: after each shot, offer to add another.
+    // Capture loop: each photo comes from the camera (primary) or the
+    // gallery; after each one, offer to add another.
     final shots = <File>[];
     while (true) {
-      final file = await camera.takePhoto();
+      final source = await showCaptureSourceSheet(context, allowDocument: false);
+      if (source == null) break;
+      final file = source == CaptureSource.gallery
+          ? await camera.pickFromGallery()
+          : await camera.takePhoto();
       if (file == null) break;
       shots.add(file);
       if (!context.mounted) return;

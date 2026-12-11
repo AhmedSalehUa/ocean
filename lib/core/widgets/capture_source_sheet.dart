@@ -6,10 +6,11 @@ import '../../l10n/app_l10n.dart';
 import 'app_button.dart';
 
 /// Where a proof file should come from.
-enum CaptureSource { camera, document }
+enum CaptureSource { camera, gallery, document }
 
-/// Bottom sheet letting the user capture a photo or pick a document.
-/// Returns null if dismissed. Set [allowDocument] false to offer camera only.
+/// Bottom sheet letting the user take a photo (the primary action), pick one
+/// from the gallery, or pick a document. Returns null if dismissed. Set
+/// [allowDocument] false to hide the document option.
 Future<CaptureSource?> showCaptureSourceSheet(
   BuildContext context, {
   bool allowDocument = true,
@@ -46,6 +47,13 @@ Future<CaptureSource?> showCaptureSourceSheet(
               label: t.takePhoto,
               leading: const Icon(Icons.photo_camera_outlined, size: 18),
               onPressed: () => Navigator.pop(sheetContext, CaptureSource.camera),
+            ),
+            const SizedBox(height: 10),
+            AppButton(
+              label: t.uploadFromGallery,
+              variant: AppBtnVariant.ghost,
+              leading: const Icon(Icons.photo_library_outlined, size: 18),
+              onPressed: () => Navigator.pop(sheetContext, CaptureSource.gallery),
             ),
             if (allowDocument) ...[
               const SizedBox(height: 10),

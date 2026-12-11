@@ -115,11 +115,14 @@ class _StepDoneScreenState extends State<StepDoneScreen> {
         ? -1
         : steps.indexWhere((s) => s.id == v!.currentStepId);
     final upcoming = (curIdx >= 0 && curIdx + 1 < steps.length) ? steps[curIdx + 1] : null;
-    // Finish only on the LAST step: the step just completed was the final
-    // one, or there's no next step left, or every step/item is done.
-    final isLastStep = (completed?.isFinalStep ?? false) ||
-        next == null ||
-        (v?.readyToFinalize ?? false);
+    // Finish shows when the step just completed was the final one, there's no
+    // next step left, or every REQUIRED step is complete (optional steps never
+    // block finishing). The just-completed step counts as complete even if
+    // the server hasn't reflected it yet.
+    final requiredSteps = steps.where((s) => s.isRequired).toList();
+    final allRequiredDone = requiredSteps.isNotEmpty &&
+        requiredSteps.every((s) => s.isComplete || s.id == completed?.id);
+    final isLastStep = (completed?.isFinalStep ?? false) || next == null || allRequiredDone;
     final pendingUploads = p.pendingUploadCount;
     final failedUploads = p.failedUploadCount;
     final blocked = pendingUploads > 0 || failedUploads > 0;

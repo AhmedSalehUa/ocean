@@ -561,12 +561,15 @@ class _DeliveryNoteStripState extends State<_DeliveryNoteStrip> {
     final camera = context.read<CameraService>();
     final messenger = ScaffoldMessenger.of(context);
 
-    // Let the rep either snap a photo of the filled note or pick a document.
+    // Snap a photo of the filled note (primary), pick one from the gallery,
+    // or pick a document.
     final source = await showCaptureSourceSheet(context);
     if (source == null || !mounted) return;
-    final picked = source == CaptureSource.camera
-        ? await camera.takePhoto()
-        : await const FilePickService().pickDeliveryNote();
+    final picked = switch (source) {
+      CaptureSource.camera => await camera.takePhoto(),
+      CaptureSource.gallery => await camera.pickFromGallery(),
+      CaptureSource.document => await const FilePickService().pickDeliveryNote(),
+    };
     if (picked == null || !mounted) return;
     if (!FilePickService.isAllowedForDeliveryNote(picked.uri.pathSegments.last)) {
       messenger.showSnackBar(SnackBar(content: Text(t.unsupportedFileType)));
@@ -641,9 +644,11 @@ class _LpoStripState extends State<_LpoStrip> {
 
     final source = await showCaptureSourceSheet(context);
     if (source == null || !mounted) return;
-    final file = source == CaptureSource.camera
-        ? await camera.takePhoto()
-        : await const FilePickService().pickDeliveryNote();
+    final file = switch (source) {
+      CaptureSource.camera => await camera.takePhoto(),
+      CaptureSource.gallery => await camera.pickFromGallery(),
+      CaptureSource.document => await const FilePickService().pickDeliveryNote(),
+    };
     if (file == null || !mounted) return;
 
     setState(() => _busy = true);

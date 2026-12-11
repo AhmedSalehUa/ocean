@@ -10,6 +10,9 @@ import 'data/api/delivery_api.dart';
 import 'data/api/http_delivery_api.dart';
 import 'data/api/mock_delivery_api.dart';
 import 'data/api/offline_cache_store.dart';
+import 'data/api/outbox_delivery_api.dart';
+import 'data/offline/outbox_store.dart';
+import 'data/offline/sync_engine.dart';
 import 'data/repositories/auth_repository.dart';
 import 'data/repositories/delivery_repository.dart';
 import 'features/assistant/assistant_tasks_provider.dart';
@@ -18,6 +21,7 @@ import 'features/dashboard/master_pos_provider.dart';
 import 'features/vendor_detail/vendor_detail_provider.dart';
 import 'features/vendor_list/vendor_list_provider.dart';
 import 'services/camera_service.dart';
+import 'services/connectivity_service.dart';
 import 'services/locale_service.dart';
 import 'services/location_service.dart';
 
@@ -51,14 +55,24 @@ Future<void> main() async {
   final baseUrl = dotenv.env['API_BASE_URL'] ?? 'http://localhost:4000';
 
   final prefs = await SharedPreferences.getInstance();
-  final cache = OfflineCacheStore(prefs);
+  final connectivity = ConnectivityService();
 
-  final api =
+  // Offline read cache: HttpDeliveryApi serves last-synced GET data from here
+  // when the server is unreachable.
+  final cache = OfflineCacheStore(prefs);
+  final outbox = OutboxStore(prefs);
+  await outbox.load();
+
+  final inner =
       useMock ? MockDeliveryApi() : HttpDeliveryApi(baseUrl: baseUrl, cache: cache);
+  // Writes queue to the outbox when offline; the sync engine replays them.
+  final api = OutboxDeliveryApi(inner: inner, outbox: outbox, connectivity: connectivity);
   // Load the cached JWT into memory now so synchronous consumers (e.g.
   // CachedNetworkImage's httpHeaders) see it on the very first proof image
   // request, not just after the first authenticated Dio call.
   await api.primeAuth();
+
+  final sync = SyncEngine(inner: inner, outbox: outbox, connectivity: connectivity)..start();
 
   final locale = LocaleService(prefs);
   await locale.hydrate();
@@ -79,6 +93,9 @@ Future<void> main() async {
     locale: locale,
     authRepo: authRepo,
     authProvider: authProvider,
+    connectivity: connectivity,
+    outbox: outbox,
+    sync: sync,
   ));
 }
 
@@ -89,11 +106,17 @@ class TrailRoot extends StatelessWidget {
     required this.locale,
     required this.authRepo,
     required this.authProvider,
+    required this.connectivity,
+    required this.outbox,
+    required this.sync,
   });
   final DeliveryApi api;
   final LocaleService locale;
   final AuthRepository authRepo;
   final AuthProvider authProvider;
+  final ConnectivityService connectivity;
+  final OutboxStore outbox;
+  final SyncEngine sync;
 
   @override
   Widget build(BuildContext context) {
@@ -103,6 +126,9 @@ class TrailRoot extends StatelessWidget {
       providers: [
         // Services
         ChangeNotifierProvider.value(value: locale),
+        ChangeNotifierProvider.value(value: connectivity),
+        ChangeNotifierProvider.value(value: outbox),
+        ChangeNotifierProvider.value(value: sync),
         Provider<LocationService>(create: (_) => LocationService()),
         Provider<CameraService>(create: (_) => CameraService()),
 
